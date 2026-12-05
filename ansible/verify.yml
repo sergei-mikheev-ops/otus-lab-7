@@ -1,0 +1,21 @@
+- hosts: kube_control_plane[0]
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Состояние нод
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - --kubeconfig=/etc/kubernetes/admin.conf
+          - get
+          - nodes
+          - -o
+          - 'jsonpath={range .items[*]}{.metadata.name}={.status.conditions[?(@.type=="Ready")].status}{"\n"}{end}'
+      register: nodes
+      changed_when: false
+
+    - name: Все ноды на месте и Ready
+      ansible.builtin.assert:
+        that:
+          - nodes.stdout_lines | length == (expected_nodes | int)
+          - (nodes.stdout_lines | select('match', '.*=True$') | list | length) == (nodes.stdout_lines | length)

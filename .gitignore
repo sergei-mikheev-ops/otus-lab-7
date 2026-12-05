@@ -1,0 +1,6 @@
+*.tfstate*
+.terraform/
+*.tfvars
+*.pem
+id_*
+tfplan

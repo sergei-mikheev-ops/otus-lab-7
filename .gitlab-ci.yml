@@ -1,0 +1,94 @@
+workflow:
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+stages: [validate, plan, apply, deploy, verify]
+
+variables:
+  TF_IMAGE: hashicorp/terraform:1.12.2
+  KUBESPRAY_IMAGE: quay.io/kubespray/kubespray:v2.32.0
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "0"
+  EXPECTED_NODES: "3"
+  TF_HTTP_ADDRESS: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/terraform/state/k8s-lab"
+  TF_HTTP_LOCK_ADDRESS: "${TF_HTTP_ADDRESS}/lock"
+  TF_HTTP_LOCK_METHOD: POST
+  TF_HTTP_UNLOCK_ADDRESS: "${TF_HTTP_ADDRESS}/lock"
+  TF_HTTP_UNLOCK_METHOD: DELETE
+  TF_HTTP_USERNAME: gitlab-ci-token
+  TF_HTTP_PASSWORD: "${CI_JOB_TOKEN}"
+
+.terraform:
+  image:
+    name: $TF_IMAGE
+    entrypoint: [""]
+  before_script:
+    - cd terraform
+    - terraform init -input=false
+
+.kubespray:
+  image:
+    name: $KUBESPRAY_IMAGE
+    entrypoint: [""]
+  variables:
+    ANSIBLE_HOST_KEY_CHECKING: "False"
+    ANSIBLE_FORCE_COLOR: "0"
+    SSH_USER: debian
+  before_script:
+    - mkdir -p ~/.ssh && cp "$K8S_SSH_PRIVATE_KEY" ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+    - cp -rfp /kubespray/inventory/sample /kubespray/inventory/lab
+    - cp inventory.yaml /kubespray/inventory/lab/inventory.yaml
+    - cp ansible/group_vars/zz-overrides.yml /kubespray/inventory/lab/group_vars/k8s_cluster/zz-overrides.yml
+    - cd /kubespray
+
+validate:
+  stage: validate
+  image:
+    name: $TF_IMAGE
+    entrypoint: [""]
+  script:
+    - cd terraform
+    - terraform init -backend=false -input=false
+    - terraform fmt -check -recursive
+    - terraform validate
+
+plan:
+  extends: .terraform
+  stage: plan
+  script:
+    - rc=0; terraform plan -detailed-exitcode -out=tfplan || rc=$?
+    - echo "plan exit code=$rc (0=нет изменений, 2=есть изменения)"
+    - '[ "$rc" -ne 1 ]'
+    - terraform show -no-color tfplan > plan.txt
+  artifacts:
+    paths: [terraform/tfplan, terraform/plan.txt]
+    expire_in: 1 day
+
+apply:
+  extends: .terraform
+  stage: apply
+  needs: [plan]
+  when: manual
+  allow_failure: false
+  script:
+    - terraform apply -input=false tfplan
+    - terraform output -raw inventory_yaml > ../inventory.yaml
+  artifacts:
+    paths: [inventory.yaml]
+    expire_in: 1 week
+
+deploy:
+  extends: .kubespray
+  stage: deploy
+  needs: [apply]
+  timeout: 1h
+  script:
+    - ansible all -i inventory/lab/inventory.yaml -u "$SSH_USER" -m ansible.builtin.wait_for_connection -a "timeout=300"
+    - ansible-playbook -i inventory/lab/inventory.yaml -u "$SSH_USER" --become cluster.yml
+
+verify:
+  extends: .kubespray
+  stage: verify
+  needs: [apply, deploy]
+  script:
+    - ansible-playbook -i inventory/lab/inventory.yaml -u "$SSH_USER" -e expected_nodes="$EXPECTED_NODES" "$CI_PROJECT_DIR/ansible/verify.yml"

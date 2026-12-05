@@ -1,0 +1,2 @@
+container_manager: containerd # Debian 13 + Docker не поддерживается Kubespray
+kube_network_plugin: calico
