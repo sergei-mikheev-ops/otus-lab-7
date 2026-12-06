@@ -21,7 +21,10 @@ resource "proxmox_virtual_environment_vm" "k8s" {
 
   cpu {
     cores = each.value.cores
+    type  = "host" # host-passthrough: без него PVE даёт qemu64, и calicoctl (x86-64-v2) не стартует
   }
+
+  reboot_after_update = true # при смене cpu провайдер сам ребутнет ВМ
 
   memory {
     dedicated = each.value.memory
