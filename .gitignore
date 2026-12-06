@@ -4,3 +4,4 @@
 *.pem
 id_*
 tfplan
+.DS_Store
