@@ -69,3 +69,5 @@ resource "proxmox_virtual_environment_vm" "k8s" {
     ignore_changes = [initialization, clone] # идемпотентность: без пересоздания ВМ
   }
 }
+
+this_is_not_valid_hcl {{{
