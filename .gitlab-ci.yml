@@ -35,7 +35,7 @@ variables:
     ANSIBLE_FORCE_COLOR: "0"
     SSH_USER: debian
   before_script:
-    - mkdir -p ~/.ssh && cp "$K8S_SSH_PRIVATE_KEY" ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+    - mkdir -p ~/.ssh && cp "$K8S_SSH_PRIVATE_KEY" ~/.ssh/id_ed25519 && echo >> ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
     - cp -rfp /kubespray/inventory/sample /kubespray/inventory/lab
     - cp inventory.yaml /kubespray/inventory/lab/inventory.yaml
     - cp ansible/group_vars/zz-overrides.yml /kubespray/inventory/lab/group_vars/k8s_cluster/zz-overrides.yml
