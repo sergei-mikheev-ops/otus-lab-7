@@ -1,0 +1,36 @@
+# Values для чарта rook-ceph-cluster (Rook 1.20.10).
+# Дефолты чарта уже дают: mon=3 (allowMultiplePerNode=false), mgr=2, dashboard=enabled,
+# CephBlockPool "ceph-blockpool" (replicated size=3, failureDomain=host)
+# и его StorageClass "ceph-block" (isDefault=true, RBD, ext4).
+# Поэтому переопределяем только: toolbox (для ceph-команд в verify),
+# образ Ceph (явная фиксация) и секцию storage (узлы + raw-диски под OSD).
+# Слияние values — глубокое (helm), остальные дефолты чарта сохраняются.
+
+operatorNamespace: rook-ceph
+
+# Toolbox-под для выполнения ceph-команд (ceph status / osd tree) на этапе verify.
+toolbox:
+  enabled: true
+
+# Образ Ceph, закрепляем явно (дефолт чарта v1.20.10 — именно он).
+cephImage:
+  repository: quay.io/ceph/ceph
+  tag: v20.2.4
+
+cephClusterSpec:
+  # OSD только на трёх worker'ах; каждый берёт свой второй raw-диск (scsi1 -> /dev/sdb).
+  # System-диск (sda) и cloud-init ISO (sr0) не трогаем: useAllNodes/useAllDevices=false.
+  # Имя устройства sdb проверется на этапе prepare (lsblk -f, FSTYPE пустой).
+  storage:
+    useAllNodes: false
+    useAllDevices: false
+    nodes:
+      - name: k8s-w-1
+        devices:
+          - name: sdb
+      - name: k8s-w-2
+        devices:
+          - name: sdb
+      - name: k8s-w-3
+        devices:
+          - name: sdb

@@ -1,0 +1,57 @@
+---
+# ДЗ-5: подготовка узлов хранения к Rook-Ceph.
+# Запускается на группе kube_node (worker'ы) из образа kubespray (ansible + ssh).
+# Шаги идемпотентны: повторный прогон не меняет состояние узлов.
+- name: Подготовка узлов хранения к Rook (lvm2, rbd, пустой raw-диск)
+  hosts: kube_node
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Установить lvm2 (нужен только для шифрования/metadata-устройств, но harmless)
+      ansible.builtin.apt:
+        name: lvm2
+        state: present
+        update_cache: true
+        cache_time: 3600
+
+    - name: Загрузить модуль ядра rbd (требование Rook для RBD OSD)
+      ansible.builtin.command: modprobe rbd
+      changed_when: false
+
+    - name: Закрепить загрузку модуля rbd при старте системы
+      ansible.builtin.copy:
+        content: "rbd\n"
+        dest: /etc/modules-load.d/rbd.conf
+        mode: "0644"
+
+    - name: Проверить наличие блочного устройства /dev/sdb (второй диск ВМ)
+      ansible.builtin.stat:
+        path: /dev/sdb
+      register: sdb_dev
+
+    - name: Assert — второй диск /dev/sdb подключён к ВМ
+      ansible.builtin.assert:
+        that:
+          - sdb_dev.stat.exists
+          - sdb_dev.stat.isblk
+        fail_msg: "/dev/sdb не найден — диск данных не подключён (проверить terraform apply)"
+
+    - name: Прочитать FSTYPE /dev/sdb (для OSD диск должен быть пуст)
+      ansible.builtin.command: lsblk -f -n -o FSTYPE /dev/sdb
+      register: sdb_fstype
+      changed_when: false
+
+    - name: Assert — на /dev/sdb нет файловой системы и разделов (годен под OSD)
+      ansible.builtin.assert:
+        that:
+          - sdb_fstype.stdout | trim | length == 0
+        fail_msg: "На /dev/sdb уже есть ФС/разделы: '{{ sdb_fstype.stdout }}' — Rook не заберёт диск под OSD"
+
+    - name: Собрать lsblk -f для отчёта
+      ansible.builtin.command: lsblk -f
+      register: lsblk_report
+      changed_when: false
+
+    - name: Показать lsblk -f по узлу
+      ansible.builtin.debug:
+        var: lsblk_report.stdout_lines

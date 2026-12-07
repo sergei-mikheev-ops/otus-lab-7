@@ -1,0 +1,14 @@
+# Тестовый PVC для этапа verify-storage (ДЗ-5): проверяет, что StorageClass
+# "ceph-block" (CephBlockPool ceph-blockpool, RBD) реально провижинит том.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: rook-test-pvc
+  namespace: default
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: ceph-block
+  resources:
+    requests:
+      storage: 1Gi

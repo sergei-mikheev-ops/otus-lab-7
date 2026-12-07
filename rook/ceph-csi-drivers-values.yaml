@@ -1,0 +1,29 @@
+# Рекомендованные values для чарта ceph-csi-drivers (Rook 1.20.10).
+# Источник: https://raw.githubusercontent.com/rook/rook/v1.20.10/deploy/charts/ceph-csi-drivers/values.yaml
+# Чарт берётся из репозитория ceph-csi-operator (версия 1.0.4 — как dependency чарта rook-ceph v1.20.10).
+# Документация: https://rook.io/docs/rook/v1.20/Helm-Charts/csi-drivers-chart/
+# Важно: без этих values драйверы не заработают (chart defaults недостаточно).
+
+operatorConfig:
+  namespace: rook-ceph # namespace:operator
+  driverSpecDefaults:
+    imageSet:
+      name: rook-csi-operator-image-set-configmap
+    nodePlugin:
+      priorityClassName: system-node-critical
+    controllerPlugin:
+      priorityClassName: system-cluster-critical
+
+drivers:
+  rbd:
+    enabled: true
+    name: rook-ceph.rbd.csi.ceph.com # csi-provisioner-name
+  cephfs:
+    enabled: true
+    name: rook-ceph.cephfs.csi.ceph.com # csi-provisioner-name
+  nfs:
+    enabled: false
+    name: rook-ceph.nfs.csi.ceph.com
+  nvmeof:
+    enabled: false
+    name: rook-ceph.nvmeof.csi.ceph.com

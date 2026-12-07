@@ -30,11 +30,21 @@ resource "proxmox_virtual_environment_vm" "k8s" {
     dedicated = each.value.memory
   }
 
-  disk {
-    datastore_id = "vm-pool"
-    interface    = "scsi0"
-    size         = each.value.disk_gb
-    discard      = "on"
+  # scsi0 — системный диск; scsi1 — raw-диск под OSD Rook (только у worker'ов).
+  # Оба диска через dynamic: у cp-1 data_disk_gb=0 -> только scsi0 (без изменений).
+  dynamic "disk" {
+    for_each = each.value.data_disk_gb > 0 ? [
+      { interface = "scsi0", size = each.value.disk_gb },
+      { interface = "scsi1", size = each.value.data_disk_gb },
+      ] : [
+      { interface = "scsi0", size = each.value.disk_gb },
+    ]
+    content {
+      datastore_id = "vm-pool"
+      interface    = disk.value.interface
+      size         = disk.value.size
+      discard      = "on"
+    }
   }
 
   network_device {

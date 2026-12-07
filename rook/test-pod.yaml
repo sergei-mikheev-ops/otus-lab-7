@@ -1,0 +1,27 @@
+# Тестовый под для этапа verify-storage (ДЗ-5): пишет и читает файл на PVC,
+# печатает маркер WRITE_READ_MARKER_OK. Job ждёт Ready, смотрит лог и удаляет ресурсы.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: rook-test-pod
+  namespace: default
+spec:
+  restartPolicy: Never
+  containers:
+    - name: writer
+      image: docker.io/library/busybox:latest
+      command: ["/bin/sh", "-c"]
+      args:
+        - |
+          set -e
+          echo "rook-dz5-$(date +%s)" > /data/test.txt
+          echo "WRITE_READ_MARKER_OK"
+          cat /data/test.txt
+          sleep 300
+      volumeMounts:
+        - name: data
+          mountPath: /data
+  volumes:
+    - name: data
+      persistentVolumeClaim:
+        claimName: rook-test-pvc
