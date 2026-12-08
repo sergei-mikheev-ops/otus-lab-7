@@ -18,19 +18,19 @@ cephImage:
   tag: v20.2.4
 
 cephClusterSpec:
-  # OSD только на трёх worker'ах; каждый берёт свой второй raw-диск (scsi1 -> /dev/sdb).
-  # System-диск (sda) и cloud-init ISO (sr0) не трогаем: useAllNodes/useAllDevices=false.
-  # Имя устройства sdb проверется на этапе prepare (lsblk -f, FSTYPE пустой).
+  # OSD заводится только на трёх worker'ах. Буквы дисков у ВМ не согласованы:
+  # у k8s-w-1 диск данных — sda, у k8s-w-2 и k8s-w-3 — sdb (второй диск добавлен
+  # in-place и на разных ВМ получил разные буквы). Поэтому выбор диска данных идёт
+  # не по жёсткому имени, а фильтром целых дисков "^sd[a-z]+$": системный диск (на его
+  # разделах есть ФС) и sr0 Rook пропускает сам, поэтому OSD гарантированно заводятся
+  # только на пустых дисках данных — независимо от буквы (sda/sdb).
   storage:
     useAllNodes: false
     useAllDevices: false
     nodes:
       - name: k8s-w-1
-        devices:
-          - name: sdb
+        deviceFilter: "^sd[a-z]+$"
       - name: k8s-w-2
-        devices:
-          - name: sdb
+        deviceFilter: "^sd[a-z]+$"
       - name: k8s-w-3
-        devices:
-          - name: sdb
+        deviceFilter: "^sd[a-z]+$"

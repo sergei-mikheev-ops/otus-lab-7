@@ -12,7 +12,7 @@
         name: lvm2
         state: present
         update_cache: true
-        cache_time: 3600
+        cache_valid_time: 3600
 
     - name: Загрузить модуль ядра rbd (требование Rook для RBD OSD)
       ansible.builtin.command: modprobe rbd
@@ -24,28 +24,30 @@
         dest: /etc/modules-load.d/rbd.conf
         mode: "0644"
 
-    - name: Проверить наличие блочного устройства /dev/sdb (второй диск ВМ)
-      ansible.builtin.stat:
-        path: /dev/sdb
-      register: sdb_dev
-
-    - name: Assert — второй диск /dev/sdb подключён к ВМ
-      ansible.builtin.assert:
-        that:
-          - sdb_dev.stat.exists
-          - sdb_dev.stat.isblk
-        fail_msg: "/dev/sdb не найден — диск данных не подключён (проверить terraform apply)"
-
-    - name: Прочитать FSTYPE /dev/sdb (для OSD диск должен быть пуст)
-      ansible.builtin.command: lsblk -f -n -o FSTYPE /dev/sdb
-      register: sdb_fstype
+    # Имена дисков у ВМ не согласованы (у k8s-w-1 диск данных — sda, у остальных — sdb),
+    # поэтому ищем диск данных структурно: целый диск без разделов и без файловой системы.
+    - name: Найти диск данных на узле (целый диск без разделов и ФС)
+      ansible.builtin.shell:
+        cmd: |
+          for d in $(lsblk -rn -o NAME,TYPE | awk '$2 == "disk" {print $1}'); do
+            rows=$(lsblk -rn "/dev/$d" | wc -l | tr -d " ")
+            fstype=$(lsblk -no FSTYPE "/dev/$d" 2>/dev/null | tr -d "[:space:]")
+            size=$(lsblk -bdn -o SIZE "/dev/$d")
+            if [ "$rows" -eq 1 ] && [ -z "$fstype" ]; then
+              echo "$d size=${size}B"
+            fi
+          done
+      register: data_disk_scan
       changed_when: false
 
-    - name: Assert — на /dev/sdb нет файловой системы и разделов (годен под OSD)
+    - name: Assert — на узле ровно один диск данных (пустой, без разделов)
       ansible.builtin.assert:
         that:
-          - sdb_fstype.stdout | trim | length == 0
-        fail_msg: "На /dev/sdb уже есть ФС/разделы: '{{ sdb_fstype.stdout }}' — Rook не заберёт диск под OSD"
+          - data_disk_scan.stdout_lines | length == 1
+        fail_msg: >-
+          Ожидался ровно один пустой диск данных, найдено
+          {{ data_disk_scan.stdout_lines | length }}: '{{ data_disk_scan.stdout | trim }}'.
+          Проверь, что terraform apply добавил второй диск ВМ.
 
     - name: Собрать lsblk -f для отчёта
       ansible.builtin.command: lsblk -f
