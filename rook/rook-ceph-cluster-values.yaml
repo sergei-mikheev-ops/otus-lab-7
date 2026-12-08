@@ -2,8 +2,8 @@
 # Дефолты чарта уже дают: mon=3 (allowMultiplePerNode=false), mgr=2, dashboard=enabled,
 # CephBlockPool "ceph-blockpool" (replicated size=3, failureDomain=host)
 # и его StorageClass "ceph-block" (isDefault=true, RBD, ext4).
-# Поэтому переопределяем только: toolbox (для ceph-команд в verify),
-# образ Ceph (явная фиксация) и секцию storage (узлы + raw-диски под OSD).
+# Поэтому переопределяем: toolbox (для ceph-команд в verify), образ Ceph (явная фиксация),
+# секцию storage (узлы + raw-диски под OSD) и отключаем filesystem/objectstore (см. ниже).
 # Слияние values — глубокое (helm), остальные дефолты чарта сохраняются.
 
 operatorNamespace: rook-ceph
@@ -34,3 +34,11 @@ cephClusterSpec:
         deviceFilter: "^sd[a-z]+$"
       - name: k8s-w-3
         deviceFilter: "^sd[a-z]+$"
+
+# Задача — блочное хранилище (CephBlockPool + StorageClass ceph-block). Дефолтный
+# чарт дополнительно создаёт CephFileSystems (MDS: 1 CPU/4Gi на под) и CephObjectStores
+# (RGW), которые на worker'ах 4 vCPU/8 GB не размещаются (Insufficient cpu/memory):
+# это даёт HEALTH_ERR (MDS_ALL_DOWN), лишние пулы/PG (PG_NOOPT 265>250) и Pending-поды.
+# Пустые списки отключают их — кластер остаётся блокировочным, как и задумано.
+cephFileSystems: []
+cephObjectStores: []

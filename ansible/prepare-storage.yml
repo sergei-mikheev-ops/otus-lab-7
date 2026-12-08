@@ -25,27 +25,32 @@
         mode: "0644"
 
     # Имена дисков у ВМ не согласованы (у k8s-w-1 диск данных — sda, у остальных — sdb),
-    # поэтому ищем диск данных структурно: целый диск без разделов и без файловой системы.
-    - name: Найти диск данных на узле (целый диск без разделов и ФС)
+    # поэтому ищем диск данных структурно: целый диск >= 1GiB без разделов. Системный
+    # диск (с разделами) отсеивается признаком «одна строка lsblk», nbd/sr/loop/zram —
+    # именем и размером. После создания OSD диск получает сигнатуру ceph_bluestore —
+    # валидны оба состояния (и пустой диск до OSD, и занятый OSD после).
+    - name: Найти диск данных на узле (целый диск >= 1GiB, без разделов)
       ansible.builtin.shell:
         cmd: |
           for d in $(lsblk -rn -o NAME,TYPE | awk '$2 == "disk" {print $1}'); do
+            case "$d" in sd*|vd*|xvd*|nvme*|hd*) ;; *) continue ;; esac
+            size=$(lsblk -bdn -o SIZE "/dev/$d" 2>/dev/null || echo 0)
+            [ "$size" -ge 1073741824 ] || continue
             rows=$(lsblk -rn "/dev/$d" | wc -l | tr -d " ")
+            [ "$rows" -eq 1 ] || continue
             fstype=$(lsblk -no FSTYPE "/dev/$d" 2>/dev/null | tr -d "[:space:]")
-            size=$(lsblk -bdn -o SIZE "/dev/$d")
-            if [ "$rows" -eq 1 ] && [ -z "$fstype" ]; then
-              echo "$d size=${size}B"
-            fi
+            echo "$d size=${size}B fstype=${fstype:-none}"
           done
       register: data_disk_scan
       changed_when: false
 
-    - name: Assert — на узле ровно один диск данных (пустой, без разделов)
+    - name: Assert — на узле ровно один диск данных (пустой или уже занят OSD)
       ansible.builtin.assert:
         that:
           - data_disk_scan.stdout_lines | length == 1
+          - data_disk_scan.stdout_lines[0] is search('fstype=(none|ceph_bluestore)$')
         fail_msg: >-
-          Ожидался ровно один пустой диск данных, найдено
+          Ожидался ровно один диск данных (пустой или занятый OSD), найдено
           {{ data_disk_scan.stdout_lines | length }}: '{{ data_disk_scan.stdout | trim }}'.
           Проверь, что terraform apply добавил второй диск ВМ.
 
