@@ -58,7 +58,7 @@ variables:
     entrypoint: [""]
   before_script:
     - kubectl version --client=true | tee /tmp/kubectl_ver.txt
-    - grep -q "${KUBECTL_VERSION}" /tmp/kubectl_ver.txt || { echo "ERROR: kubectl в образе != ${KUBECTL_VERSION}"; exit 1; }
+    - 'grep -q "${KUBECTL_VERSION}" /tmp/kubectl_ver.txt || { echo "ERROR: kubectl в образе != ${KUBECTL_VERSION}"; exit 1; }'
     - tar -xzf "tools/helm-${HELM_VERSION}-linux-amd64.tar.gz" -C /tmp
     - mv /tmp/linux-amd64/helm /usr/local/bin/helm
     - chmod +x /usr/local/bin/helm
