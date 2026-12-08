@@ -11,8 +11,8 @@ variables:
   # Закреплённые версии инструментов для storage-этапов (ДЗ-5).
   KUBECTL_VERSION: "v1.36.4"        # мажор/минор кластера v1.36
   HELM_VERSION: "v3.22.2"           # Rook требует Helm 3.13+; Helm 4 не используем
-  ROOK_VERSION: "v1.20.10"          # Rook: официально k8s 1.31-1.37
-  CSI_DRIVERS_VERSION: "1.0.4"      # чарт ceph-csi-drivers = dependency rook-ceph v1.20.10
+  ROOK_VERSION: "v1.20.10"          # Rook: официально k8s 1.31-1.37 (закреплён в имени chart-файлов)
+  CSI_DRIVERS_VERSION: "1.0.4"      # чарт ceph-csi-drivers = dependency rook-ceph v1.20.10 (закреплён в имени chart-файлов)
   TF_IN_AUTOMATION: "true"
   TF_INPUT: "0"
   EXPECTED_NODES: "4"               # cp-1 + w-1 + w-2 + w-3
@@ -47,19 +47,21 @@ variables:
     - cp ansible/group_vars/zz-overrides.yml /kubespray/inventory/lab/group_vars/k8s_cluster/zz-overrides.yml
     - cd /kubespray
 
-# ДЗ-5: образ с закреплёнными kubectl+helm (скачивание бинарников, без нового registry).
+# ДЗ-5: образ с закреплёнными kubectl+helm.
+# kubectl v1.36.4 уже в образе kubespray (равен версии кластера) — не скачиваем.
+# helm берётся из архива tools/ в репозитории: get.helm.sh из лаборатории недоступен
+# (таймаут), charts.rook.io практически мёртв (~80 Б/с) — всё закреплено в репозитории.
 # kubeconfig comes из GitLab File-переменной KUBECONFIG (protected); $KUBECONFIG = путь к файлу.
 .storage-tools:
   image:
     name: $KUBESPRAY_IMAGE
     entrypoint: [""]
   before_script:
-    - curl -fsSL --max-time 120 -o /usr/local/bin/kubectl "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl"
-    - chmod +x /usr/local/bin/kubectl
-    - curl -fsSL --max-time 120 "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz" | tar -xz -C /tmp
+    - kubectl version --client=true | tee /tmp/kubectl_ver.txt
+    - grep -q "${KUBECTL_VERSION}" /tmp/kubectl_ver.txt || { echo "ERROR: kubectl в образе != ${KUBECTL_VERSION}"; exit 1; }
+    - tar -xzf "tools/helm-${HELM_VERSION}-linux-amd64.tar.gz" -C /tmp
     - mv /tmp/linux-amd64/helm /usr/local/bin/helm
     - chmod +x /usr/local/bin/helm
-    - kubectl version --client=true
     - helm version
     - 'test -f "${KUBECONFIG}" || { echo "ERROR: файл kubeconfig (KUBECONFIG) не найден"; exit 1; }'
 
@@ -138,12 +140,11 @@ storage:
   needs: [prepare]
   timeout: 40m
   script:
-    - helm repo add rook-release https://charts.rook.io/release
-    - helm repo add ceph-csi-operator https://ceph.github.io/ceph-csi-operator
-    - helm repo update
-    - helm upgrade --install rook-ceph rook-release/rook-ceph --version "$ROOK_VERSION" --namespace rook-ceph --create-namespace --wait --timeout 15m
-    - helm upgrade --install ceph-csi-drivers ceph-csi-operator/ceph-csi-drivers --version "$CSI_DRIVERS_VERSION" --namespace rook-ceph -f rook/ceph-csi-drivers-values.yaml --wait --timeout 15m
-    - helm upgrade --install rook-ceph-cluster rook-release/rook-ceph-cluster --version "$ROOK_VERSION" --namespace rook-ceph -f rook/rook-ceph-cluster-values.yaml --wait --timeout 20m
+    # Чарты закреплены в репозитории (charts/, зависимости вложены в tarball'ы) —
+    # установка полностью офлайн, без helm repo add/update.
+    - helm upgrade --install rook-ceph charts/rook-ceph-v1.20.10.tgz --namespace rook-ceph --create-namespace --wait --timeout 15m
+    - helm upgrade --install ceph-csi-drivers charts/ceph-csi-drivers-1.0.4.tgz --namespace rook-ceph -f rook/ceph-csi-drivers-values.yaml --wait --timeout 15m
+    - helm upgrade --install rook-ceph-cluster charts/rook-ceph-cluster-v1.20.10.tgz --namespace rook-ceph -f rook/rook-ceph-cluster-values.yaml --wait --timeout 20m
     - kubectl -n rook-ceph get cephcluster
     - kubectl -n rook-ceph get pods
 
