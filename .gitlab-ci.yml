@@ -202,7 +202,15 @@ verify-storage:
     - |
       echo "== 4. Тестовый PVC + под (запись/чтение через StorageClass ceph-block) =="
       kubectl apply -f rook/test-pvc.yaml
-      kubectl -n default wait --for=bound pvc/rook-test-pvc --timeout=300s
+      # Ожидание Bound: у PVC нет condition-типа «bound», поэтому опрашиваем .status.phase.
+      phase=""
+      for i in $(seq 1 60); do
+        phase="$(kubectl -n default get pvc rook-test-pvc -o jsonpath='{.status.phase}' 2>/dev/null || true)"
+        echo "   попытка $i/60: phase=${phase:-?}"
+        [ "$phase" = "Bound" ] && break
+        sleep 5
+      done
+      [ "$phase" = "Bound" ] || { echo "ERROR: PVC не перешёл в Bound (phase=${phase:-?})"; exit 1; }
       kubectl apply -f rook/test-pod.yaml
       kubectl -n default wait --for=condition=Ready pod/rook-test-pod --timeout=300s
       kubectl -n default logs rook-test-pod | tail -n 5
