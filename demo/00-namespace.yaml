@@ -1,0 +1,7 @@
+# ДЗ-7, п.9: namespace назначения для Vault-демо (SA, роль, ConfigMap, Job).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: demo
+  labels:
+    app.kubernetes.io/part-of: vault-demo

@@ -3,7 +3,8 @@ workflow:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 
 # ДЗ-5: к прежнему набору stages добавлены prepare/storage/verify-storage.
-stages: [validate, plan, apply, deploy, verify, prepare, storage, verify-storage]
+# ДЗ-7: добавлен stage vault (валидация чарта Vault и манифестов demo).
+stages: [validate, plan, apply, deploy, verify, prepare, storage, verify-storage, vault]
 
 variables:
   TF_IMAGE: hashicorp/terraform:1.12.2
@@ -13,6 +14,7 @@ variables:
   HELM_VERSION: "v3.22.2"           # Rook требует Helm 3.13+; Helm 4 не используем
   ROOK_VERSION: "v1.20.10"          # Rook: официально k8s 1.31-1.37 (закреплён в имени chart-файлов)
   CSI_DRIVERS_VERSION: "1.0.4"      # чарт ceph-csi-drivers = dependency rook-ceph v1.20.10 (закреплён в имени chart-файлов)
+  VAULT_CHART_VERSION: "0.32.0"     # ДЗ-7: чарт hashicorp/vault (Vault 1.21.2 — последняя 1.x-линейка)
   TF_IN_AUTOMATION: "true"
   TF_INPUT: "0"
   EXPECTED_NODES: "4"               # cp-1 + w-1 + w-2 + w-3
@@ -221,3 +223,19 @@ verify-storage:
       kubectl -n default delete pod rook-test-pod --grace-period=0 --force --wait=false || true
       kubectl -n default delete pvc rook-test-pvc --wait=false || true
       echo "OK: verify-storage завершён успешно"
+# ДЗ-7: линтинг закреплённого чарта Vault и манифестов demo (gate этапа 1).
+# Чарт из charts/ (офлайн); манифесты — kubectl apply --dry-run=client
+# (обращений к кластеру нет).
+vault-lint:
+  extends: .storage-tools
+  stage: vault
+  needs: []
+  script:
+    - 'test -f "charts/vault-${VAULT_CHART_VERSION}.tgz" || { echo "ERROR: чарт charts/vault-${VAULT_CHART_VERSION}.tgz отсутствует"; exit 1; }'
+    - helm lint "charts/vault-${VAULT_CHART_VERSION}.tgz" -f vault/helm/values-ha-raft.yaml
+    - |
+      for f in demo/*.yaml; do
+        echo "== dry-run: $f"
+        kubectl apply --dry-run=client -f "$f" || exit 1
+      done
+    - echo "OK: чарт и манифесты прошли валидацию"

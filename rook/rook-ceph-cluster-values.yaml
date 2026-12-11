@@ -18,6 +18,34 @@ cephImage:
   tag: v20.2.4
 
 cephClusterSpec:
+  # ДЗ-7, этап 0: снижение requests демонов (вариант A). Замеры показали, что
+  # демотоны просят в 4–40 раз больше фактического потребления (RSS: osd ~111 MB,
+  # mon ~175 MB, mgr ~236 MB), из-за чего workers были заняты на 97–98% по
+  # requests (и 88–89% по памяти) и собственные поды Rook не могли разместиться
+  # (FailedScheduling). Значения согласованы с фактическим потреблением с запасом.
+  # Дополнительно: osd_memory_target снижен через `ceph config set osd
+  # osd_memory_target 1610612736` (1.5 Gi) — иначе OSD целится в память выше
+  # своего request (дефолт 4 Gi) и может упереться в limit под нагрузкой.
+  resources:
+    mon:
+      requests:
+        cpu: 500m
+        memory: 512Mi
+      limits:
+        memory: 2Gi
+    osd:
+      requests:
+        cpu: 500m
+        memory: 2Gi
+      limits:
+        memory: 4Gi
+    mgr:
+      requests:
+        cpu: 250m
+        memory: 512Mi
+      limits:
+        memory: 1Gi
+
   # OSD заводится только на трёх worker'ах. Буквы дисков у ВМ не согласованы:
   # у k8s-w-1 диск данных — sda, у k8s-w-2 и k8s-w-3 — sdb (второй диск добавлен
   # in-place и на разных ВМ получил разные буквы). Поэтому выбор диска данных идёт

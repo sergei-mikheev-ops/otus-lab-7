@@ -1,0 +1,25 @@
+# ДЗ-7, п.9: право Job'а создавать/обновлять только k8s Secret'ы в namespace
+# demo (least privilege; план, этап 6.1). Доступ к другим namespace отсутствует.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: vault-demo-secrets
+  namespace: demo
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get", "list", "create", "update", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: vault-demo-secrets
+  namespace: demo
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: vault-demo-secrets
+subjects:
+  - kind: ServiceAccount
+    name: vault-demo
+    namespace: demo

@@ -1,0 +1,85 @@
+# ДЗ-7: Vault HA (Raft) — values для закреплённого чарта hashicorp/vault 0.32.0
+# (образ Vault 1.21.2 — последняя 1.x-линейка, ближайшая к материалу лекций 18/19;
+# 2.x-линейка чарта (0.33+) лекциями не покрыта).
+# Чарт: charts/vault-0.32.0.tgz (sha256 e31ddf3f6dd031c0f5407dd6b63361ea5ff655f89c781049b39f4c2a95a6f88a,
+# совпадает с digest в индексе helm.releases.hashicorp.com).
+#
+# Установка (этап 3 плана):
+#   helm upgrade --install vault charts/vault-0.32.0.tgz \
+#     -n vault --create-namespace -f vault/helm/values-ha-raft.yaml
+#
+# Решения (план v1.0, раздел 3):
+#   D1: Raft (Integrated Storage) — официально поддерживаемый бэкенд HA;
+#       PostgreSQL (*) — этап 8.
+#   D2: Shamir 5/3, ключи вне кластера и вне репозитория; инициализация и
+#       unseal — вручную (см. vault/bootstrap/README.md).
+#   D3: TLS — сначала self-signed Secret (п.6), затем cert-manager (*, п.7).
+#   E (этап 0 ДЗ-7): скромные requests под стенд с дефицитом планировщика.
+
+server:
+  image:
+    repository: "hashicorp/vault"
+    tag: "1.21.2"
+
+  ha:
+    enabled: true
+    replicas: 3
+    # apiAddr/clusterAddr — дефолты чарта (Pod IP и
+    # https://$(HOSTNAME).vault-internal:8201); переопределять не нужно.
+    raft:
+      enabled: true
+      setNodeId: true
+      config: |
+        ui = true
+
+        listener "tcp" {
+          # Этап 2: переключить на TLS (tls_disable = 0, tls_cert_file /
+          # tls_key_file из Secret, см. vault/tls/README.md).
+          tls_disable = 1
+          address = "[::]:8200"
+          cluster_address = "[::]:8201"
+        }
+
+        storage "raft" {
+          path = "/vault/data"
+        }
+
+        service_registration "kubernetes" {}
+
+  # PVC под Raft-данные: данные Vault малы (этап 0: Ceph-пул занят на 0.25%,
+  # max avail ~19 GiB); 2Gi — с запасом. StorageClass ceph-block (default).
+  dataStorage:
+    enabled: true
+    size: 2Gi
+    storageClass: "ceph-block"
+
+  # Kubernetes Auth (лекция 18): ClusterRoleBinding system:auth-delegator
+  # для ServiceAccount Vault; Vault >= 1.9.3 внутри кластера — kubernetes_ca_cert
+  # и token_reviewer_jwt можно не задавать.
+  authDelegator:
+    enabled: true
+
+  # Скромные ресурсы (вариант E этапа 0): 3 пода x 250m/256Mi.
+  # Anti-affinity по хостам — дефолт чарта (podAntiAffinity required,
+  # topologyKey kubernetes.io/hostname): поды на разных worker'ах.
+  resources:
+    requests:
+      memory: 256Mi
+      cpu: 250m
+    limits:
+      memory: 256Mi
+      cpu: 250m
+
+# Vault Agent Injector не требуется для пунктов задания (доставка секрета —
+# скрипт в ConfigMap + Job, п.9); отключён, чтобы не тратить ресурсы стенда.
+injector:
+  enabled: false
+
+# CSI provider не используется (работа через API).
+csi:
+  enabled: false
+
+# Отдельный ui-Service не создаём: UI отдаётся самим Vault-подом (ui = true
+# в конфиге выше), доступ — через Ingress (этап 4).
+ui:
+  enabled: false

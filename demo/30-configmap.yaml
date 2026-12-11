@@ -1,0 +1,56 @@
+# ДЗ-7, п.9: скрипт доставки секрета из Vault в k8s Secret (план, этап 6.2).
+# Логика: логин в Vault по JWT ServiceAccount -> чтение секрета из KV v2 ->
+# идемпотентное создание/обновление k8s Secret в том же namespace.
+# Значение секрета в логах НЕ печатается (план, этап 6.4).
+#
+# Переменные (env Job'а): VAULT_ADDR, VAULT_ROLE, VAULT_SECRET_PATH (KV v2
+# путь вида <mount>/data/<key>), K8S_SECRET_NAME.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: vault-demo-script
+  namespace: demo
+  labels:
+    app.kubernetes.io/part-of: vault-demo
+data:
+  fetch-secret.sh: |
+    #!/bin/sh
+    set -eu
+
+    : "${VAULT_ADDR:?VAULT_ADDR не задан}"
+    : "${VAULT_ROLE:?VAULT_ROLE не задан}"
+    : "${VAULT_SECRET_PATH:?VAULT_SECRET_PATH не задан (пример: secret/data/ipcalc)}"
+    : "${K8S_SECRET_NAME:?K8S_SECRET_NAME не задан}"
+
+    TOKEN_FILE=/var/run/secrets/kubernetes.io/serviceaccount/token
+
+    echo "== 1. Логин в Vault по JWT ServiceAccount (role=$VAULT_ROLE)"
+    LOGIN_RESPONSE=$(curl -sf --max-time 15 \
+      --request POST \
+      --data "{\"role\": \"${VAULT_ROLE}\", \"jwt\": \"$(cat "$TOKEN_FILE")\"}" \
+      "${VAULT_ADDR}/v1/auth/kubernetes/login")
+    VAULT_TOKEN=$(printf '%s' "$LOGIN_RESPONSE" | jq -r '.auth.client_token')
+    if [ -z "$VAULT_TOKEN" ] || [ "$VAULT_TOKEN" = "null" ]; then
+      echo "ERROR: логин в Vault не удался" >&2
+      exit 1
+    fi
+    echo "OK: логин выполнен (токен не печатается)"
+
+    echo "== 2. Чтение секрета из Vault (path=$VAULT_SECRET_PATH)"
+    SECRET_RESPONSE=$(curl -sf --max-time 15 \
+      --header "X-Vault-Token: ${VAULT_TOKEN}" \
+      "${VAULT_ADDR}/v1/${VAULT_SECRET_PATH}")
+    SECRET_VALUE=$(printf '%s' "$SECRET_RESPONSE" | jq -r '.data.data.value')
+    if [ -z "$SECRET_VALUE" ] || [ "$SECRET_VALUE" = "null" ]; then
+      echo "ERROR: секрет не прочитан (путь или policy)" >&2
+      exit 1
+    fi
+    echo "OK: секрет прочитан (значение не печатается)"
+
+    echo "== 3. Идемпотентное создание/обновление k8s Secret (namespace demo)"
+    kubectl -n demo create secret generic "$K8S_SECRET_NAME" \
+      --from-literal=value="$SECRET_VALUE" \
+      --dry-run=client -o yaml | kubectl apply -f -
+    echo "OK: k8s Secret '${K8S_SECRET_NAME}' синхронизирован"
+
+    echo "SECRET_SYNCED_OK"
