@@ -238,4 +238,4 @@ vault-lint:
         echo "== dry-run: $f"
         kubectl apply --dry-run=client -f "$f" || exit 1
       done
-    - echo "OK: чарт и манифесты прошли валидацию"
+    - 'echo "OK: чарт и манифесты прошли валидацию"'
