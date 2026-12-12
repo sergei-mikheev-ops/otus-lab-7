@@ -144,7 +144,10 @@ storage:
   script:
     # Чарты закреплены в репозитории (charts/, зависимости вложены в tarball'ы) —
     # установка полностью офлайн, без helm repo add/update.
-    - helm upgrade --install rook-ceph charts/rook-ceph-v1.20.10.tgz --namespace rook-ceph --create-namespace --wait --timeout 15m
+    # -f rook/rook-ceph-values.yaml: placement оператора на k8s-cp-1 (инцидент №5
+    # ДЗ-6; pipeline #91 — без values helm затирал внедрённый patch и под оставался
+    # Pending -> --wait timeout).
+    - helm upgrade --install rook-ceph charts/rook-ceph-v1.20.10.tgz --namespace rook-ceph --create-namespace -f rook/rook-ceph-values.yaml --wait --timeout 15m
     - helm upgrade --install ceph-csi-drivers charts/ceph-csi-drivers-1.0.4.tgz --namespace rook-ceph -f rook/ceph-csi-drivers-values.yaml --wait --timeout 15m
     - helm upgrade --install rook-ceph-cluster charts/rook-ceph-cluster-v1.20.10.tgz --namespace rook-ceph -f rook/rook-ceph-cluster-values.yaml --wait --timeout 20m
     - kubectl -n rook-ceph get cephcluster

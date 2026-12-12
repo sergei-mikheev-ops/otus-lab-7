@@ -1,0 +1,21 @@
+# ДЗ-7: placement оператора rook-ceph на k8s-cp-1 (подключён в .gitlab-ci.yml,
+# job storage: -f rook/rook-ceph-values.yaml).
+#
+# Предыстория (pipeline #91, 12.12): placement применялся вне helm-релиза
+# (kubectl patch 10.12 — инцидент №5 ДЗ-6: платформенные компоненты сняты с
+# workers). helm upgrade в job storage затёр tolerations дефолтом чарта
+# (только node.kubernetes.io/unreachable NoExecute); nodeSelector остался
+# (внезаимствованное поле helm не удаляет) -> под оператора Pending:
+# на cp-1 taint node-role.kubernetes.io/control-plane:NoSchedule больше не
+# толеруется, workers не проходят по nodeSelector -> job storage упал по
+# --wait timeout (15m).
+#
+# Чарт всегда добавляет NoExecute-толерейшн node.kubernetes.io/unreachable
+# (templates/deployment.yaml) — здесь добавляется только control-plane.
+# Resources оператора — дефолт чарта (requests 200m/128Mi), на cp-1 влезает.
+nodeSelector:
+  kubernetes.io/hostname: k8s-cp-1
+tolerations:
+  - key: node-role.kubernetes.io/control-plane
+    operator: Exists
+    effect: NoSchedule
