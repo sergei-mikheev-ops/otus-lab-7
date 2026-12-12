@@ -27,21 +27,37 @@ sudo KUBECONFIG=/etc/kubernetes/admin.conf kubectl -n vault exec -it vault-0 -- 
 # повторить 2 раза; после 3-го ключа: Sealed: false
 ```
 
-## 3. raft join для vault-1 и vault-2
+## 3. raft join для vault-1 и vault-2 (после unseal vault-0!)
 
 ```bash
-sudo KUBECONFIG=/etc/kubernetes/admin.conf kubectl -n vault exec -it vault-1 -- vault operator raft join -address https://vault-0.vault-internal:8201
+sudo KUBECONFIG=/etc/kubernetes/admin.conf kubectl -n vault exec -it vault-1 -- \
+  vault operator raft join -leader-ca-cert=@/vault/userconfig/vault-ca/ca.crt \
+  https://vault-0.vault-internal:8200
 sudo KUBECONFIG=/etc/kubernetes/admin.conf kubectl -n vault exec -it vault-1 -- vault operator unseal   # ×3 ключа
 
-sudo KUBECONFIG=/etc/kubernetes/admin.conf kubectl -n vault exec -it vault-2 -- vault operator raft join -address https://vault-0.vault-internal:8201
+sudo KUBECONFIG=/etc/kubernetes/admin.conf kubectl -n vault exec -it vault-2 -- \
+  vault operator raft join -leader-ca-cert=@/vault/userconfig/vault-ca/ca.crt \
+  https://vault-0.vault-internal:8200
 sudo KUBECONFIG=/etc/kubernetes/admin.conf kubectl -n vault exec -it vault-2 -- vault operator unseal   # ×3 ключа
 ```
 
-Примечание: адрес join — headless-сервис `vault-internal`
-(`publishNotReadyAddresses: true`, DNS используется для join-операций, см.
-комментарий в шаблоне чарта). Если join вернёт ошибку соединения/протокола —
-повторить с портом `8200` (API). Ключи unseal — те же 5 ключей, что и на
-vault-0 (кластер один).
+Пояснения (лекция 18 + справка CLI Vault 1.21.2 `vault operator raft join
+--help`):
+- Адрес join — **API-адрес лидера**: порт **8200** (основной listener), а не
+  8201. 8201 — `cluster_address` (raft-репликация между уже присоединёнными
+  пирами); hand-shake join идёт через API-listener.
+- Имя `vault-0.vault-internal` — headless-сервис `vault-internal`
+  (`publishNotReadyAddresses: true` — подтверждено в кластере; DNS
+  используется для join-операций, см. комментарий в шаблоне чарта).
+  SAN сертификата `*.vault-internal` покрывает это имя.
+- `-leader-ca-cert` — CA-сертификат лидера для проверки TLS-цепочки при
+  join (путь — из ConfigMap `vault-ca`; в демо лекции путь был
+  `/vault/userconfig/tls/` — это путь чарта Yandex, у нас — `vault-ca`).
+  В подах также задан `VAULT_CACERT` — явный флаг не вреден.
+- Ключи unseal — те же 5 ключей, что и на vault-0 (кластер один).
+- Если какая-либо команда вернёт `permission denied` — выполнить в этом
+  поде `vault login` с initial root token из вывода init (ключи/токен —
+  вне репозитория и логов).
 
 ## 4. Проверка (gate этапа 3)
 
