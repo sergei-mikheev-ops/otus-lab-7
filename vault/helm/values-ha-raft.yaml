@@ -16,6 +16,12 @@
 #   D3: TLS — сначала self-signed Secret (п.6), затем cert-manager (*, п.7).
 #   E (этап 0 ДЗ-7): скромные requests под стенд с дефицитом планировщика.
 
+global:
+  # Дефолт чарта — true (http). При TLS-listener'е (п.6) схема должна быть
+  # https: VAULT_ADDR/VAULT_API_ADDR и readiness-зонд выводят её из этого
+  # флага (helper vault.scheme).
+  tlsDisable: false
+
 server:
   image:
     repository: "hashicorp/vault"
@@ -24,14 +30,27 @@ server:
   # Этап 2 (п.6): TLS-listener Vault. Сертификат — Secret `vault-tls`
   # (self-signed CA + серверный сертификат; генерация — вне репозитория,
   # см. vault/tls/README.md). Монтируется в /vault/userconfig/vault-tls.
+  # ConfigMap `vault-ca` (публичная часть CA) — для доверия CLI/процессам:
+  # VAULT_CACERT ниже. Сам CA-ключ в кластер не кладётся.
   volumes:
     - name: vault-tls
       secret:
         secretName: vault-tls
+    - name: vault-ca
+      configMap:
+        name: vault-ca
   volumeMounts:
     - name: vault-tls
       mountPath: /vault/userconfig/vault-tls
       readOnly: true
+    - name: vault-ca
+      mountPath: /vault/userconfig/vault-ca
+      readOnly: true
+
+  # CLI внутри подов (vault status / operator init / unseal / raft join)
+  # проверяет TLS-сертификат; без VAULT_CACERT — x509: unknown authority.
+  extraEnvironmentVars:
+    VAULT_CACERT: /vault/userconfig/vault-ca/ca.crt
 
   ha:
     enabled: true
