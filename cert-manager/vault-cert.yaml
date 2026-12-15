@@ -1,0 +1,92 @@
+# ДЗ-7, п.7 (*): cert-manager — автоматический выпуск TLS-сертификата Vault.
+#
+# Схема (план D3 / vault/tls/README.md):
+#   Issuer vault-ca-selfsign (self-signed CA)
+#     -> Certificate vault-ca (CA-сертификат, isCA) -> Secret vault-ca-cert
+#       -> Issuer vault-ca (ca) 
+#         -> Certificate vault-cert (сертификат сервера, те же SAN, что у
+#            ручного сертификата п.6) -> Secret vault-cert-tls.
+#
+# ВНИМАНИЕ: Secret vault-cert-tls отдельный от vault-tls (ручной сертификат
+# п.6 остаётся рабочим; переключение Vault на cert-manager-сертификат —
+# отдельный шаг: values (secretName) + helm upgrade + рестарт подов +
+# повторный unseal (ключи — вне CI). См. отчёт ДЗ-7.
+#
+# Установка cert-manager: манифесты закреплены в cert-manager/manifests/
+# (helm-репозиторий charts.cert-manager.io из лаборатории недоступен —
+# NXDOMAIN; официальный релиз v1.21.3: crds + main манифест).
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: vault-ca-selfsign
+  namespace: vault
+  labels:
+    app.kubernetes.io/name: vault
+    app.kubernetes.io/part-of: vault-demo
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: vault-ca
+  namespace: vault
+  labels:
+    app.kubernetes.io/name: vault
+    app.kubernetes.io/part-of: vault-demo
+spec:
+  secretName: vault-ca-cert
+  commonName: Vault Lab CA (cert-manager)
+  isCA: true
+  privateKey:
+    algorithm: RSA
+    size: 4096
+  issuerRef:
+    name: vault-ca-selfsign
+    kind: Issuer
+    group: cert-manager.io
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: vault-ca
+  namespace: vault
+  labels:
+    app.kubernetes.io/name: vault
+    app.kubernetes.io/part-of: vault-demo
+spec:
+  ca:
+    secretName: vault-ca-cert
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: vault-cert
+  namespace: vault
+  labels:
+    app.kubernetes.io/name: vault
+    app.kubernetes.io/part-of: vault-demo
+spec:
+  secretName: vault-cert-tls
+  commonName: vault.lab
+  dnsNames:
+    - vault.lab
+    - vault-active.vault.svc.cluster.local
+    - vault.vault.svc.cluster.local
+    - "*.vault-internal"
+    - vault-0.vault-internal
+    - vault-1.vault-internal
+    - vault-2.vault-internal
+    - vault-0.vault-internal.vault.svc.cluster.local
+    - vault-1.vault-internal.vault.svc.cluster.local
+    - vault-2.vault-internal.vault.svc.cluster.local
+  ipAddresses:
+    - 192.168.102.20
+    - 127.0.0.1
+  privateKey:
+    algorithm: RSA
+    size: 2048
+  issuerRef:
+    name: vault-ca
+    kind: Issuer
+    group: cert-manager.io

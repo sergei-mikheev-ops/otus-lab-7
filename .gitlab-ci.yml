@@ -256,6 +256,10 @@ vault-demo-image:
       command: ["--insecure-registry=192.168.102.111:5050"]
   variables:
     DOCKER_TLS_CERTDIR: ""
+    # BuildKit отключён: push в GitLab Registry падал с "blob unknown to
+    # registry" (cross-repository blob mounts BuildKit несовместимы с ним);
+    # legacy-билдер грузит слои напрямую (pipeline #96 — инцидент зафиксирован).
+    DOCKER_BUILDKIT: "0"
   before_script:
     - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
   script:
