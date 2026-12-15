@@ -9,5 +9,6 @@ RUN apk add --no-cache curl jq ca-certificates
 
 COPY tools/kubectl-v1.36.4-linux-amd64.tar.gz /tmp/kubectl.tar.gz
 RUN tar -xzf /tmp/kubectl.tar.gz -C /usr/local/bin kubectl \
+    && chmod 0755 /usr/local/bin/kubectl \
     && rm /tmp/kubectl.tar.gz \
     && kubectl version --client=true
