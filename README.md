@@ -62,7 +62,7 @@ helm upgrade --install vault charts/vault-0.32.0.tgz \
 
 # 2. Поды в состоянии 0/1 Running (sealed) — ожидаемо.
 
-# 3. Инициализация — ВЫПОЛНЯЕТ ВЛАДЕЛЕЦ СТЕНДА (ключи не логируются):
+# 3. Инициализация (ключи не логируются):
 kubectl -n vault exec -it vault-0 -- vault operator init
 #    -> сохранить unseal-ключи (5) и root token вне кластера/репозитория.
 
