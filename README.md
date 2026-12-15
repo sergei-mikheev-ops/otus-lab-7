@@ -79,6 +79,28 @@ kubectl -n vault exec -it vault-0 -- vault status
 Полная процедура (включая `raft join`, failover и unseal после рестарта пода)
 — в `vault/bootstrap/README.md` и в README отчёта (этап 9).
 
+### Этапы 4–7 (выполнено)
+
+- **Этап 4 — Ingress (п.6):** `vault/ingress/ingressroute.yaml` (IngressRoute
+  `scheme: https` + `serversTransport: vault-backend`) + `serverstransport.yaml`.
+  В Traefik 3.8 у классического Ingress нет аннотации ServersTransport —
+  использован IngressRoute (отклонение в отчёте). Проверка:
+  `curl --cacert ca.crt https://vault.lab/v1/sys/health` → 200.
+- **Этап 5 — Kubernetes Auth (п.9, часть 1):** auth-метод `kubernetes`,
+  KV v2 на `secret/`, policy `demo-policy` (read только `secret/data/ipcalc`),
+  роль `vault-demo` (SA `vault-demo`, ns `demo`, ttl 1h/max 4h). Тесты:
+  позитивный логин — 200; чужой SA/namespace — 403; чужой путь — 403.
+- **Этап 6 — Job в `demo` (п.9, часть 2):** `demo/*.yaml` (namespace, SA,
+  RBAC, ConfigMap CA + скрипт, Job); образ `vault-demo:0.1.0` (alpine + curl +
+  jq + kubectl, `services/vault-demo/Dockerfile`, сборка джобой
+  `vault-demo-image`). Job Complete; k8s Secret `vault-ipcalc` создан;
+  повторный запуск идемпотентен (`unchanged`).
+- **Этап 7 (*) — автоматизация (п.8):** джобы `deploy-vault` (helm upgrade
+  --install + проверка статуса) и `vault-demo-image` — success.
+- **Пункт 7 (*) — cert-manager (п.7):** манифесты v1.21.3 закреплены в
+  `cert-manager/manifests/` (helm-репозиторий недоступен — NXDOMAIN);
+  `cert-manager/vault-cert.yaml` — Issuer/Certificate, все READY=True.
+
 ### Безопасность
 
 - Секреты (unseal/recovery keys, root token, kubeconfig, токены, пароли БД)
