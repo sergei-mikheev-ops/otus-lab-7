@@ -20,6 +20,10 @@ spec:
         app.kubernetes.io/part-of: vault-demo
     spec:
       serviceAccountName: vault-demo
+      # Registry приватный (GitLab, http): pull-учётка demo/registry-credentials
+      # создаётся отдельно (секреты в репозиторий не вносятся; см. README).
+      imagePullSecrets:
+        - name: registry-credentials
       restartPolicy: Never
       activeDeadlineSeconds: 300
       containers:
@@ -39,8 +43,14 @@ spec:
             - name: script
               mountPath: /scripts
               readOnly: true
+            - name: ca
+              mountPath: /etc/vault-ca
+              readOnly: true
       volumes:
         - name: script
           configMap:
             name: vault-demo-script
             defaultMode: 0755
+        - name: ca
+          configMap:
+            name: vault-demo-ca

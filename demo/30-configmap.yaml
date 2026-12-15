@@ -26,6 +26,7 @@ data:
 
     echo "== 1. Логин в Vault по JWT ServiceAccount (role=$VAULT_ROLE)"
     LOGIN_RESPONSE=$(curl -sf --max-time 15 \
+      --cacert /etc/vault-ca/ca.crt \
       --request POST \
       --data "{\"role\": \"${VAULT_ROLE}\", \"jwt\": \"$(cat "$TOKEN_FILE")\"}" \
       "${VAULT_ADDR}/v1/auth/kubernetes/login")
@@ -38,6 +39,7 @@ data:
 
     echo "== 2. Чтение секрета из Vault (path=$VAULT_SECRET_PATH)"
     SECRET_RESPONSE=$(curl -sf --max-time 15 \
+      --cacert /etc/vault-ca/ca.crt \
       --header "X-Vault-Token: ${VAULT_TOKEN}" \
       "${VAULT_ADDR}/v1/${VAULT_SECRET_PATH}")
     SECRET_VALUE=$(printf '%s' "$SECRET_RESPONSE" | jq -r '.data.data.value')

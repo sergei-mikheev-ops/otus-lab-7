@@ -1,0 +1,43 @@
+# ДЗ-7, п.9: публичная часть CA — ConfigMap для проверки TLS-цепочки Vault
+# из Job'а в namespace demo (curl --cacert). Сертификат публичный;
+# приватный ключ CA в репозиторий не вносится (см. vault/tls/README.md).
+# Источник: Secret/ConfigMap vault/vault-ca (та же цепочка, что у Ingress).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: vault-demo-ca
+  namespace: demo
+  labels:
+    app.kubernetes.io/part-of: vault-demo
+data:
+  ca.crt: |-
+    -----BEGIN CERTIFICATE-----
+    MIIFJDCCAwygAwIBAgIUBomKVTUN9Hcg8m3f3jAMFCj6oJQwDQYJKoZIhvcNAQEL
+    BQAwKjEVMBMGA1UEAwwMVmF1bHQgTGFiIENBMREwDwYDVQQKDAhPVFVTIExhYjAe
+    Fw0yNjEyMTEyMzU3MTFaFw0zNjEyMDgyMzU3MTFaMCoxFTATBgNVBAMMDFZhdWx0
+    IExhYiBDQTERMA8GA1UECgwIT1RVUyBMYWIwggIiMA0GCSqGSIb3DQEBAQUAA4IC
+    DwAwggIKAoICAQCjjZTjLmz4rfH/FjHyBX5tdC0SPwL0AFW0cxJvRTnbzD3LN1kI
+    VlZDWy3ONSSemOin7TLttMCNhJLeNEacRBeM5ufnZCXgbsvqX/m0iZNYYKt4MDdK
+    Tf8mq1zOXwy+dODBZrgF0H2EpOsf4BcUcv1E3lOjpPWwNo2kZnoWrrPRC3XPusDG
+    bK5lfuogrWHFVmKX7EiRamSq4YGv1PzHjNsc5ftl6w65nIGpU+0RMfSeOE9uH0jV
+    OZdprUQL0TWnOqaBL1WMoGjhWVulw+w31PiwypAxrwHGsCwv/80g4LkfYzyMGAeR
+    ikl5rIVM6mjhXGtRp/J2xYq9VdLVfxGcLAriG9vT9pyu+Jzdgb5rstMiqSok+V7a
+    uOOyDZuU1T0PwgJlWdxEWm20vF8AmzeKFIP+PUKqxk9rh5xW7/c2JkF55EUQ5D1l
+    Zk8La4fylZBLFFrwEqAFijoetfj1TIzDvGv2WNO3qqKCOC9u3m15uPLbkhUbsw3F
+    1j5UUOaGojzBWZY07Uq/10KQ8ihSPOKpNKSWRO5HCt7KKpP2NsLIORu4BJ5azaSy
+    ON4CYgmFeo3jD219sgQEyoNqWndUASrBZtzAi/4QiPwYwQOWa/Ljxw7HgU8iLlLP
+    YDBIRKlnrNmaxxYlDUgEGuC64VkhC2wViAp4FXYH6x1fOqlpSG5w5E0g1QIDAQAB
+    o0IwQDAdBgNVHQ4EFgQUxzTZaylgIOUPeh7hI4WfMrLHLEAwDwYDVR0TAQH/BAUw
+    AwEB/zAOBgNVHQ8BAf8EBAMCAQYwDQYJKoZIhvcNAQELBQADggIBAJilVEk4Z84Q
+    nJcA7itYmWwV8hfqkozO7siFnmdxCXz+sSQoJzAYcdaKPluREQcEZuXpOETXxQ+a
+    oS5WvzLB6cQzztN9BAp6v/jofWtmqZTQf2zl36oViOLRN2l4bUs0VdZ7mCnRu+Bn
+    yCyDT3WGVcJQVYinKFywoxain/xuh7DBsw/9SedU4xchPGtkNaeb6CjNKJitkjOA
+    tUEXdj40JcmFwfSjoDux/kPdsjOocjL9gtk8WJ3Xdqu+hBqvtsOL2D+KXBJQ0wFm
+    JWYEJJyqDX1aMYcJkCY8vkWPNP0QHzWFbI4ChfcnipBfVX7Xg7GJ2/PrzzJRXsax
+    N5pfiWSDVCYXDTmee0EFB3rPil/ON4uVO5hcSdV3VwFTwaYKjubWYXDo+dSPhlid
+    T6DTtyGxLklDYCBifKyUSpUoGe8vth4t3jW+1YZrH+S0JGwzSDXIVKxwLBNwh03+
+    OgDXw6+0C+IETWYlEb+EdpHr0DGtvoK11yunydMTAMtgrKrkDr/tTDT2FZlZEnpu
+    +GRqUt6AcFmr6mS3M9IAl1Oryt6IeTPCn3bh0++X4fN/vGwtFyKidsliUoWM5/YN
+    +8P54isFhCuNXPBY+Uk/eHLeJaQzy4GHBSUOsXXaI4/lYquFJfOHhseufmHj5sKx
+    Mb+bdoWc8Ehz++/1kWSSIgTUgJehuyR8
+    -----END CERTIFICATE-----

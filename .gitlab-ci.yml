@@ -242,3 +242,40 @@ vault-lint:
         kubectl apply --dry-run=client -f "$f" || exit 1
       done
     - 'echo "OK: чарт и манифесты прошли валидацию"'
+
+# ДЗ-7, этап 6 (п.9): сборка образа vault-demo (curl+jq+kubectl) и push в
+# GitLab Registry. dind с доверием к http-registry (паттерн ДЗ-6, pipeline #79).
+# Registry приватный: ноды тянут образ по pull-учётке demo/registry-credentials
+# (создаётся отдельно; секреты в репозиторий не вносятся).
+vault-demo-image:
+  stage: vault
+  needs: []
+  image: docker:27
+  services:
+    - name: docker:27-dind
+      command: ["--insecure-registry=192.168.102.111:5050"]
+  variables:
+    DOCKER_TLS_CERTDIR: ""
+  before_script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+  script:
+    - docker build -f services/vault-demo/Dockerfile -t "$CI_REGISTRY_IMAGE/vault-demo:0.1.0" .
+    - docker push "$CI_REGISTRY_IMAGE/vault-demo:0.1.0"
+    - 'echo "OK: образ запушен $CI_REGISTRY_IMAGE/vault-demo:0.1.0"'
+
+# ДЗ-7, этап 7 (п.8): автоматическое развёртывание Vault (идемпотентно:
+# helm upgrade --install; init-данные лежат на PVC и upgrade их не трогает).
+# init/unseal — только вручную: unseal-ключи не должны попадать в логи CI (D2).
+deploy-vault:
+  extends: .storage-tools
+  stage: vault
+  needs: [vault-lint]
+  script:
+    - helm upgrade --install vault "charts/vault-${VAULT_CHART_VERSION}.tgz" -n vault --create-namespace -f vault/helm/values-ha-raft.yaml
+    - kubectl -n vault get pods -o wide
+    - |
+      echo "== vault status (после рестарта подов — sealed; unseal вручную, см. vault/bootstrap/README.md):"
+      for p in vault-0 vault-1 vault-2; do
+        echo "-- $p"
+        kubectl -n vault exec "$p" -- vault status 2>/dev/null | grep -E "Sealed|HA Mode" || echo "   (под недоступен или запечатан)"
+      done
