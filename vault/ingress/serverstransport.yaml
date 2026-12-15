@@ -1,0 +1,22 @@
+# ДЗ-7, этап 4 (п.6): ServersTransport для доверия Traefik к TLS-сертификату
+# бэкенда Vault (self-signed CA).
+#
+# Vault-listener работает по HTTPS; Traefik при проксировании на бэкенд
+# проверяет его сертификат.CA подписан самостоятельно (не доверенным по
+# умолчанию), поэтому для лабораторного стенда включаем insecureSkipVerify
+# (бэкенд — собственный Vault кластера; вариант с rootCAs потребовал бы
+# additional CA-секрета — оставлен как более строгая альтернатива).
+#
+# Подключается к маршруту IngressRoute полем spec.routes[].services[]
+# .serversTransport: vault-backend (в Traefik 3.8 у классического Ingress
+# аннотации для ServersTransport нет — см. ingressroute.yaml).
+apiVersion: traefik.io/v1alpha1
+kind: ServersTransport
+metadata:
+  name: vault-backend
+  namespace: vault
+  labels:
+    app.kubernetes.io/name: vault
+    app.kubernetes.io/part-of: vault-demo
+spec:
+  insecureSkipVerify: true
